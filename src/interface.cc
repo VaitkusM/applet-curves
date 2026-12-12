@@ -13,6 +13,7 @@ constexpr const char* kHelp =
     "  drag a control point to move it\n"
     "  drag elsewhere (or with the right button): pan     wheel: zoom\n"
     "  in 3D: drag rotates, a click on a point shows its arrows\n"
+    "  double-click a slider to type its value\n"
     "\n"
     "Keys\n"
     "  D or +  /  A or -   degree up / down (proximity curves: proximity;\n"
