@@ -1,0 +1,12 @@
+TYPE Catmull-Rom
+K 1
+PARAM centripetal
+ENDS shifted
+CP -400 -50 0
+CP -380 150 0
+CP -100 200 0
+CP -60 180 0
+CP -40 -100 0
+CP 200 -120 0
+CP 350 100 0
+CP 330 300 0

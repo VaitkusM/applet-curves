@@ -1,0 +1,21 @@
+# Test the applet, build it for the browser and publish it on GitHub Pages.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  applet:
+    uses: VaitkusM/applet-framework/.github/workflows/build-applet.yml@v0.6.0
+    with:
+      applet: applet-curves
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

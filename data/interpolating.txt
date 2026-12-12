@@ -1,0 +1,11 @@
+TYPE Interpolating-spline
+K 2
+PARAM chordal
+KNOTS natural
+CP -450 0 0
+CP -300 200 0
+CP -150 -150 0
+CP 0 100 0
+CP 150 -150 0
+CP 300 200 0
+CP 450 0 0

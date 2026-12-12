@@ -35,3 +35,9 @@ if(AC_BUILD_TESTS)
   enable_testing()
 endif()
 add_subdirectory(curvecore)
+
+af_add_applet(applet-curves
+  TITLE "Curves"
+  SOURCES src/main.cc src/display.cc src/interface.cc src/commands.cc
+  DATA data
+  LIBS curvecore)

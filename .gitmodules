@@ -1,0 +1,3 @@
+[submodule "extern/applet-framework"]
+	path = extern/applet-framework
+	url = https://github.com/VaitkusM/applet-framework
