@@ -103,18 +103,56 @@ void Curves::addCommands() {
 
   af::commands().add(
       "curve.info",
-      "The curve and what is shown of it: {type, n, points, weights, degree, knots, clamped, proximity, "
-      "footpoints, baseCount, editKnots, splineOrder, catmullRomOrder, knotPolicy, endRule, parameterization, t, "
-      "3d, valid, problem, pieceDegree, domain, parameters, marks, show: {...}, inserted, marked, file}.",
+      R"(Get the curve and what is shown of it. The commands that change the curve return the same.
+Returns:
+  type: string - the kind of curve, as curve.set takes it
+  file: string - the name of the file it came from
+  points: list of [x, y, z] - the control points, or the points interpolated
+  n: integer - the number of points less one
+  weights: list of numbers - one per point (used by the rational kinds)
+  degree: integer - the degree p of the B-spline kinds
+  knots: list of numbers - of the B-spline kinds
+  clamped: true or false - whether a B-spline or NURBS curve ends at its end points
+  proximity: number - d of the proximity kinds, from 0 to 1
+  footpoints: list of numbers - of the proximity kinds, one per point
+  baseCount: integer - the number of functions a proximity curve starts from
+  editKnots: true or false - P-B-spline: the knots are edited, and the footpoints follow
+  splineOrder: integer - k of the interpolating spline (degree 2k - 1)
+  catmullRomOrder: integer - k of the Catmull-Rom curve (degree 2k + 1)
+  knotPolicy, endRule, parameterization: strings - as curve.set takes them
+  t: number - the parameter of the moving point, from 0 to 1
+  3d: true or false - whether the curve is shown in space
+  valid: true or false - whether the curve can be evaluated; if not, problem says why
+  problem: string - empty for a valid curve
+  pieceDegree: integer - the degree of its polynomial pieces (valid curves only, as the next three)
+  domain: [low, high] - the knot interval the curve is defined over, which t from 0 to 1 covers
+  parameters: list of numbers - the parameters of the points of an interpolating kind
+  marks: list of numbers - the parameters marked on the curve (knots or footpoints)
+  show: object - what is drawn, with the true or false options of curve.show
+  inserted: integer or nothing - the point added last
+  marked: integer or nothing - the point marked in the picture)",
       [reply](const af::Json&, const af::Arrays&) { return reply(); });
 
   af::commands().add(
       "curve.set",
-      "Change the curve; any of {type: bezier|b-spline|p-bezier|p-bspline|rational-bezier|nurbs|"
-      "interpolating-spline|catmull-rom, degree: p, bezierDegree: n (raises or lowers the degree), clamped, "
-      "proximity, editKnots, splineOrder, catmullRomOrder, knotPolicy: natural|averaging|not-a-knot|uniform, "
-      "endRule: shifted|reflected, parameterization: uniform|chordal|centripetal, t, 3d}. They are applied in this "
-      "order; if the result cannot be evaluated, nothing changes. Returns what curve.info returns.",
+      R"(Change the kind of the curve and its settings. Only what is given changes, in the order below; if the result cannot be evaluated, or a setting does not belong to the kind of curve, it is an error and nothing changes.
+Arguments (all optional):
+  type: "bezier", "b-spline", "p-bezier", "p-bspline", "rational-bezier", "nurbs", "interpolating-spline" or "catmull-rom"
+  degree: integer, 1 to the number of points less one, 10 at most - the degree p of the B-spline kinds
+  bezierDegree: integer, 1 to 20 - the Bezier kinds: raises or lowers the degree, which changes the control points
+  clamped: true or false - B-spline and NURBS
+  proximity: number from 0 to 1 - the proximity kinds
+  editKnots: true or false - P-B-spline: edit the knots instead of the footpoints
+  splineOrder: integer, 1 to 4 - k of the interpolating spline
+  catmullRomOrder: integer, 0 to 3 - k of the Catmull-Rom curve
+  knotPolicy: "natural", "averaging", "not-a-knot" or "uniform" - the knots of the interpolating spline
+  endRule: "shifted" or "reflected" - the ends of the Catmull-Rom curve
+  parameterization: "uniform", "chordal" or "centripetal" - the parameters of interpolated points
+  t: number from 0 to 1 - the parameter of the moving point
+  3d: true or false - show the curve in space
+Returns: what curve.info returns, after the change.
+Example: {"type": "catmull-rom", "catmullRomOrder": 2, "parameterization": "chordal"}
+Example: {"t": 0.25})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         if (!args.is_object()) throw af::Error("the arguments must be an object");
         static constexpr const char* kKeys[] = {"type", "degree", "bezierDegree", "clamped", "proximity", "editKnots",
@@ -178,10 +216,24 @@ void Curves::addCommands() {
 
   af::commands().add(
       "curve.show",
-      "Switch what is drawn: any of {marks (knots / footpoints on the curve), point (the moving point at t), fence "
-      "(curvature comb), frame (Frenet frame), circle (osculating circle), weighting (plot the weighting functions "
-      "of a proximity curve), segments (Bezier pieces), functions (the plot), grid: bool, resolution: 10..1000, "
-      "fenceResolution: 10..600, fenceLength: 0..10, pointRadius: 1..20, thickness: 0.5..5}.",
+      R"(Switch what is drawn, and how finely. Only what is given changes.
+Arguments (all optional):
+  marks: true or false - the knots or footpoints, on the curve
+  point: true or false - the moving point at t
+  fence: true or false - the curvature comb
+  frame: true or false - the Frenet frame at the moving point
+  circle: true or false - the osculating circle there
+  weighting: true or false - plot the weighting functions of a proximity curve instead of its basis
+  segments: true or false - the Bezier pieces of the curve
+  functions: true or false - the plot of the functions
+  grid: true or false
+  resolution: integer, 10 to 1000 - points the curve is drawn with
+  fenceResolution: integer, 10 to 600 - teeth of the curvature comb
+  fenceLength: number from 0 to 10 - their length
+  pointRadius: number from 1 to 20 - of the control points, in pixels
+  thickness: number from 0.5 to 5 - of the curve
+Returns: what curve.info returns.
+Example: {"fence": true, "fenceLength": 2, "segments": true})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         if (!args.is_object()) throw af::Error("the arguments must be an object");
         const struct {
@@ -224,9 +276,15 @@ void Curves::addCommands() {
 
   af::commands().add(
       "curve.points",
-      "Give the curve other points: {points: [[x, y, z], ...]} or an N x 3 array \"points\"; optionally {weights: "
-      "[...]} (one per point, positive). The kind stays; knots and footpoints are set up anew if the number of "
-      "points changes.",
+      R"(Give the curve other points. Its kind stays; knots and footpoints are set up anew if the number of points changes.
+Arguments:
+  points: list of [x, y, z] or [x, y] - the points, unless the array points is sent
+  weights: list of numbers above 0, optional - one per point
+Arrays (instead of the argument points):
+  points: N x 3 numbers
+Returns: what curve.info returns, after the change.
+Example: {"points": [[0, 0], [1, 2], [3, 2], [4, 0]]}
+Example: {"weights": [1, 2, 2, 1]} + points)",
       [this, reply](const af::Json& args, const af::Arrays& arrays) {
         std::vector<af::Vec3> points;
         if (arrays.has("points")) {
@@ -257,8 +315,12 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.insert", "Add a point at the parameter {t} (default: the parameter of the moving point): a knot, a "
-                      "footpoint, or a point of an interpolating curve. Fails if none can be added there.",
+      "curve.insert", R"(Add a point to the curve at a parameter. It is a knot for the B-spline kinds (the shape stays), a footpoint for the proximity kinds, a point of the curve for the interpolating kinds; the Bezier kinds take none (see bezierDegree of curve.set). An error if none can be added there.
+Arguments:
+  t: number from 0 to 1, optional - default: the parameter of the moving point
+Returns: what curve.info returns, after the change, and
+  index: integer - the place of the new knot, footpoint or point
+Example: {"t": 0.4})",
       [this, reply, requireCurve](const af::Json& args, const af::Arrays&) {
         const curve::Evaluator& curve = requireCurve();
         const double t = args.contains("t") ? number(args["t"], "t") : t_;
@@ -277,8 +339,13 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.knot", "Move a knot: {index, value}; it goes as far as its neighbours let it. Returns the value it "
-                    "got as {value}, with what curve.info returns.",
+      "curve.knot", R"(Move a knot of a B-spline kind. It goes as far as its neighbours let it; the knots at a clamped end do not move.
+Arguments:
+  index: integer - which of curve.info's knots, counted from 0
+  value: number - where it should go
+Returns: what curve.info returns, after the change, and
+  value: number - where it went
+Example: {"index": 4, "value": 0.3})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         const int index = integer(args.at("index"), "index");
         const double value = number(args.at("value"), "value");
@@ -290,7 +357,13 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.footpoint", "Move a footpoint of a proximity curve: {index, value}, as curve.knot.",
+      "curve.footpoint", R"(Move a footpoint of a proximity curve (p-bezier, p-bspline). It goes as far as its neighbours let it; the first and the last stay at 0 and 1.
+Arguments:
+  index: integer - which of curve.info's footpoints, counted from 0
+  value: number - where it should go
+Returns: what curve.info returns, after the change, and
+  value: number - where it went
+Example: {"index": 1, "value": 0.3})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         const int index = integer(args.at("index"), "index");
         const double value = number(args.at("value"), "value");
@@ -302,7 +375,12 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.weight", "Set the weight of a point: {index, weight} (kept within 0.001 .. 1000).",
+      "curve.weight", R"(Set the weight of a point (the rational kinds use it).
+Arguments:
+  index: integer - the point, counted from 0
+  weight: number above 0 - kept within 0.001 and 1000
+Returns: what curve.info returns, after the change.
+Example: {"index": 1, "weight": 2.5})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         const int index = integer(args.at("index"), "index");
         const double weight = number(args.at("weight"), "weight");
@@ -313,8 +391,17 @@ void Curves::addCommands() {
 
   af::commands().add(
       "curve.eval",
-      "The curve at {t} (default: the parameter of the moving point): {t, point, basis: [...], weighting: [...], "
-      "tangent, normal, binormal, curvature, signedCurvature}.",
+      R"(Evaluate the curve at a parameter.
+Arguments:
+  t: number from 0 to 1, optional - default: the parameter of the moving point
+Returns:
+  t: number - the parameter
+  point: [x, y, z]
+  basis: list of numbers - the value of each point's basis function there
+  weighting: list of numbers - of each weighting function (proximity kinds)
+  tangent, normal, binormal: [x, y, z] - the Frenet frame
+  curvature, signedCurvature: numbers
+Example: {"t": 0.25})",
       [this, requireCurve](const af::Json& args, const af::Arrays&) {
         const curve::Evaluator& curve = requireCurve();
         const double t = args.contains("t") ? number(args["t"], "t") : t_;
@@ -334,8 +421,14 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.sample", "The curve as a polygon: {count} points (default 101, 2 .. 100000) at equal steps of t, as "
-                      "the array \"points\" (count x 3).",
+      "curve.sample", R"(Get points of the curve at equal steps of the parameter.
+Arguments:
+  count: integer, 2 to 100000, optional - how many (default 101)
+Returns:
+  count: integer
+Returns arrays:
+  points: count x 3 numbers
+Example: {"count": 200})",
       [requireCurve](const af::Json& args, const af::Arrays&) {
         const curve::Evaluator& curve = requireCurve();
         const int count = args.contains("count") ? integer(args["count"], "count") : 101;
@@ -348,8 +441,9 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.segments", "The polynomial pieces of the curve in Bezier form: {segments: [{from, to, points: [[x, y, "
-                        "z], ...], weights: [...]}]} (none for proximity curves).",
+      "curve.segments", R"(Get the polynomial pieces of the curve in Bezier form.
+Returns:
+  segments: a list with, for each piece, from and to (the ends of its parameter interval), points (a list of [x, y, z], its Bezier points) and weights (a list of numbers); empty for the proximity kinds)",
       [requireCurve](const af::Json&, const af::Arrays&) {
         const curve::Evaluator& curve = requireCurve();
         af::Reply r;
@@ -363,8 +457,12 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.text", "The curve as the text \"Save curve\" writes: {text}. With {text: ...}: read a curve from such "
-                    "a text instead (as a file dropped onto the applet).",
+      "curve.text", R"(Get the curve as text, or read a curve from text. The text is what "Save curve" writes: a line TYPE with the kind, a line CP x y z per point, and the settings of the kind.
+Arguments:
+  text: string, optional - a curve to read, as a file dropped onto the applet would be
+Returns:
+  text: string - the curve (after reading, the one read)
+Example: {"text": "TYPE Bezier\nCP 0 0 0\nCP 1 2 0\nCP 3 2 0\nCP 4 0 0\n"})",
       [this](const af::Json& args, const af::Arrays&) {
         if (args.contains("text")) {
           if (!args["text"].is_string()) throw af::Error("text must be a string");
@@ -377,7 +475,12 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.open", "Open a bundled sample: {name} (see File > Samples); without a name: {samples: [...]}.",
+      "curve.open", R"(Open one of the bundled samples, or list them.
+Arguments:
+  name: string, optional - a sample: "default.txt", "bezier.txt", "nurbs-circle.txt", "p-bspline.txt", "interpolating.txt" or "catmull-rom.txt"
+Returns: with a name what curve.info returns; without one
+  samples: list of strings - the names
+Example: {"name": "nurbs-circle.txt"})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         if (!args.contains("name")) {
           af::Reply r;
@@ -396,8 +499,13 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.view", "Frame the curve in the view ({reset: true}); returns {x, y, w, h} of the view in pixels, and "
-                    "{plot: {x, y, w, h}} of the plot of the functions if it is shown.",
+      "curve.view", R"(Get where the curve and the plot are on the page. Optionally frame the curve first.
+Arguments:
+  reset: true or false, optional - frame the curve in the view first
+Returns:
+  x, y, w, h: numbers - the rectangle of the view, in logical pixels from the top left
+  plot: object with x, y, w, h - the rectangle of the plot of the functions, if it is shown
+Example: {"reset": true})",
       [this](const af::Json& args, const af::Arrays&) {
         if (args.value("reset", false)) resetView();
         af::Reply r;
@@ -409,8 +517,13 @@ void Curves::addCommands() {
       });
 
   af::commands().add(
-      "curve.recent", "The recent files (File > Recent), most recent first: {files: [{name, sample, bytes}]}. "
-                      "{open: index} opens one of them again, {clear: true} empties the list.",
+      "curve.recent", R"(Get the recent files (File > Recent). Optionally open one, or empty the list.
+Arguments:
+  open: integer, optional - open that file of the list again, counted from 0
+  clear: true or false, optional - empty the list
+Returns:
+  files: a list, most recent first, with for each file its name, sample (true for a bundled sample) and bytes (its size)
+Example: {"open": 0})",
       [this](const af::Json& args, const af::Arrays&) {
         if (args.contains("open")) {
           const int index = integer(args["open"], "open");

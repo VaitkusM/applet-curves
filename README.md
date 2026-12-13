@@ -127,10 +127,28 @@ and Julia; see the framework's
 Its own commands: `curve.info`, `curve.set`, `curve.show`, `curve.points`,
 `curve.insert`, `curve.knot`, `curve.footpoint`, `curve.weight`, `curve.eval`,
 `curve.sample`, `curve.segments`, `curve.text`, `curve.open`, `curve.view` and
-`curve.recent`; `af.call('help')` describes them. For example, in the
-browser's console:
+`curve.recent`.
+
+The quickest way to try them is the Python console of the applet itself: add
+`?python` to its address
+(<https://vaitkusm.github.io/applet-curves/?python>), where `app` is the
+applet:
+
+```python
+app.help()                # how a command is called, and the list of commands
+app.help("curve.set")     # one command: its arguments, what it returns, an example
+
+app.call("curve.set", {"type": "catmull-rom", "catmullRomOrder": 2, "parameterization": "chordal"})
+app.call("curve.eval", {"t": 0.25})["curvature"]       # the result of a command is a dict
+app.call("curve.points", {"points": [[0, 0], [1, 2], [3, 2], [4, 0]]})
+_, arrays = app.call("curve.sample", {"count": 200}, return_arrays=True)
+arrays["points"]                                        # 200 x 3
+```
+
+In the browser's developer console the same commands are
 
 ```js
+af.help('curve.set');
 af.call('curve.set', {type: 'catmull-rom', catmullRomOrder: 2, parameterization: 'chordal'});
 af.call('curve.eval', {t: 0.25}).result.curvature;
 ```

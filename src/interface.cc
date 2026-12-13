@@ -32,7 +32,14 @@ constexpr const char* kHelp =
     "Files\n"
     "  \"Save curve\" writes a text file that File > Open (or a drop onto the "
     "page) reads again; the files of the Curves applet of I. Kovacs are read "
-    "as well.";
+    "as well.\n"
+    "\n"
+    "Scripting\n"
+    "  Everything here can also be done by commands, from Python, Julia or "
+    "JavaScript. In the browser, add ?python to the address of the page for a "
+    "Python console in which app is this applet; app.help() says how a command "
+    "is called and lists them, app.help(\"curve.set\") describes one with its "
+    "arguments and an example.";
 
 constexpr const char* kPolicyLabels[] = {"Natural (at the points)", "Averaged (de Boor)", "Not-a-knot", "Uniform"};
 constexpr const char* kParameterizationLabels[] = {"Uniform", "Chordal", "Centripetal"};
