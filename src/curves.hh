@@ -23,12 +23,13 @@ namespace curves {
 
 // Models shipped with the applet (the data/ directory).
 inline constexpr const char* kSamples[] = {"default.txt",       "bezier.txt",      "nurbs-circle.txt",
-                                           "p-bspline.txt",     "interpolating.txt", "catmull-rom.txt"};
+                                           "p-bspline.txt",     "interpolating.txt", "catmull-rom.txt",
+                                           "chamfer.txt"};
 
 // The names of the kinds as the interface shows them, in the order of curve::Type.
 inline constexpr std::array<const char*, curve::kTypes> kTypeLabels{
     "B\xC3\xA9zier", "B-spline", "P-B\xC3\xA9zier", "P-B-spline", "Rational B\xC3\xA9zier", "NURBS",
-    "Interpolating spline", "Catmull-Rom"};
+    "Interpolating spline", "Catmull-Rom", "Chamfered polygon"};
 
 class Curves : public af::App {
 public:

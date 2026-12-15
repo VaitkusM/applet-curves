@@ -11,10 +11,12 @@ namespace {
 constexpr std::array<const char*, 3> kParameterizations{"uniform", "chordal", "centripetal"};
 constexpr std::array<const char*, 4> kPolicies{"natural", "averaging", "not-a-knot", "uniform"};
 constexpr std::array<const char*, 2> kEndRules{"shifted", "reflected"};
+constexpr std::array<const char*, 2> kOffsetRules{"proportional", "equal"};
 
 // The kinds by the names scripts use: those of the files, in ASCII.
 constexpr std::array<const char*, curve::kTypes> kTypeNames{
-    "bezier", "b-spline", "p-bezier", "p-bspline", "rational-bezier", "nurbs", "interpolating-spline", "catmull-rom"};
+    "bezier", "b-spline", "p-bezier", "p-bspline", "rational-bezier", "nurbs", "interpolating-spline", "catmull-rom",
+    "chamfer"};
 
 template <std::size_t N>
 int indexOf(const std::array<const char*, N>& names, const af::Json& value, const char* what) {
@@ -71,6 +73,8 @@ af::Json Curves::stateJson() const {
   j["knotPolicy"] = kPolicies[std::size_t(model_.knotPolicy)];
   j["endRule"] = kEndRules[std::size_t(model_.endRule)];
   j["parameterization"] = kParameterizations[std::size_t(model_.parameterization)];
+  j["chamferOffset"] = model_.chamferOffset;
+  j["offsetRule"] = kOffsetRules[std::size_t(model_.offsetRule)];
   j["t"] = t_;
   j["3d"] = mode3d_;
   j["problem"] = problem_;
@@ -80,6 +84,8 @@ af::Json Curves::stateJson() const {
     j["domain"] = {evaluator_->domainLow(), evaluator_->domainHigh()};
     j["parameters"] = evaluator_->parameters();
     j["marks"] = evaluator_->marks();
+    j["joints"] = af::Json::array();
+    for (const curve::Joint& joint : evaluator_->joints()) j["joints"].push_back({joint.t, joint.before, joint.after});
   }
   j["show"] = {{"marks", showMarks_},         {"point", showPoint_},       {"fence", showFence_},
                {"frame", showFrame_},         {"circle", showCircle_},     {"weighting", showWeighting_},
@@ -120,6 +126,8 @@ Returns:
   splineOrder: integer - k of the interpolating spline (degree 2k - 1)
   catmullRomOrder: integer - k of the Catmull-Rom curve (degree 2k + 1)
   knotPolicy, endRule, parameterization: strings - as curve.set takes them
+  chamferOffset: number - the offset f of the chamfered polygon
+  offsetRule: string - as curve.set takes it
   t: number - the parameter of the moving point, from 0 to 1
   3d: true or false - whether the curve is shown in space
   valid: true or false - whether the curve can be evaluated; if not, problem says why
@@ -128,6 +136,7 @@ Returns:
   domain: [low, high] - the knot interval the curve is defined over, which t from 0 to 1 covers
   parameters: list of numbers - the parameters of the points of an interpolating kind
   marks: list of numbers - the parameters marked on the curve (knots or footpoints)
+  joints: list of [t, before, after] - chamfered polygon: where its pieces meet, with the curvature on either side (valid curves only; empty for the other kinds)
   show: object - what is drawn, with the true or false options of curve.show
   inserted: integer or nothing - the point added last
   marked: integer or nothing - the point marked in the picture)",
@@ -137,7 +146,7 @@ Returns:
       "curve.set",
       R"(Change the kind of the curve and its settings. Only what is given changes, in the order below; if the result cannot be evaluated, or a setting does not belong to the kind of curve, it is an error and nothing changes.
 Arguments (all optional):
-  type: "bezier", "b-spline", "p-bezier", "p-bspline", "rational-bezier", "nurbs", "interpolating-spline" or "catmull-rom"
+  type: "bezier", "b-spline", "p-bezier", "p-bspline", "rational-bezier", "nurbs", "interpolating-spline", "catmull-rom" or "chamfer"
   degree: integer, 1 to the number of points less one, 10 at most - the degree p of the B-spline kinds
   bezierDegree: integer, 1 to 20 - the Bezier kinds: raises or lowers the degree, which changes the control points
   clamped: true or false - B-spline and NURBS
@@ -148,16 +157,19 @@ Arguments (all optional):
   knotPolicy: "natural", "averaging", "not-a-knot" or "uniform" - the knots of the interpolating spline
   endRule: "shifted" or "reflected" - the ends of the Catmull-Rom curve
   parameterization: "uniform", "chordal" or "centripetal" - the parameters of interpolated points
+  chamferOffset: number from 0.01 to 0.49 - chamfered polygon: the part of an edge a corner cuts off
+  offsetRule: "proportional" or "equal" - chamfered polygon: a corner cuts the same part of both its edges, or the same length (that part of the shorter one)
   t: number from 0 to 1 - the parameter of the moving point
   3d: true or false - show the curve in space
 Returns: what curve.info returns, after the change.
 Example: {"type": "catmull-rom", "catmullRomOrder": 2, "parameterization": "chordal"}
+Example: {"type": "chamfer", "chamferOffset": 0.25, "offsetRule": "equal"}
 Example: {"t": 0.25})",
       [this, reply](const af::Json& args, const af::Arrays&) {
         if (!args.is_object()) throw af::Error("the arguments must be an object");
         static constexpr const char* kKeys[] = {"type", "degree", "bezierDegree", "clamped", "proximity", "editKnots",
                                                 "splineOrder", "catmullRomOrder", "knotPolicy", "endRule",
-                                                "parameterization", "t", "3d"};
+                                                "parameterization", "chamferOffset", "offsetRule", "t", "3d"};
         for (const auto& [key, value] : args.items())
           if (std::find_if(std::begin(kKeys), std::end(kKeys), [&](const char* k) { return key == k; }) == std::end(kKeys))
             throw af::Error("unknown setting '" + key + "'");
@@ -206,6 +218,12 @@ Example: {"t": 0.25})",
           if (args.contains("endRule")) m.endRule = curve::EndRule(indexOf(kEndRules, args["endRule"], "rule for the ends"));
           if (args.contains("parameterization"))
             m.parameterization = curve::Parameterization(indexOf(kParameterizations, args["parameterization"], "parameterization"));
+          if (args.contains("chamferOffset")) {
+            const double f = number(args["chamferOffset"], "chamferOffset");
+            if (!(f >= curve::kMinChamferOffset && f <= curve::kMaxChamferOffset)) throw af::Error("chamferOffset must be between 0.01 and 0.49");
+            m.chamferOffset = f;
+          }
+          if (args.contains("offsetRule")) m.offsetRule = curve::OffsetRule(indexOf(kOffsetRules, args["offsetRule"], "rule for the offsets"));
         });
         if (structural) inserted_.reset();
         t_ = t;
@@ -477,7 +495,7 @@ Example: {"text": "TYPE Bezier\nCP 0 0 0\nCP 1 2 0\nCP 3 2 0\nCP 4 0 0\n"})",
   af::commands().add(
       "curve.open", R"(Open one of the bundled samples, or list them.
 Arguments:
-  name: string, optional - a sample: "default.txt", "bezier.txt", "nurbs-circle.txt", "p-bspline.txt", "interpolating.txt" or "catmull-rom.txt"
+  name: string, optional - a sample: "default.txt", "bezier.txt", "nurbs-circle.txt", "p-bspline.txt", "interpolating.txt", "catmull-rom.txt" or "chamfer.txt"
 Returns: with a name what curve.info returns; without one
   samples: list of strings - the names
 Example: {"name": "nurbs-circle.txt"})",

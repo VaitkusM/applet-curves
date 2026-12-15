@@ -76,6 +76,11 @@ void Curves::step(int direction) {
         m.catmullRomOrder = std::clamp(m.catmullRomOrder + direction, 0, curve::kMaxCatmullRomOrder);
       });
       break;
+    case curve::Type::Chamfer:
+      tryChange([&](curve::Model& m) {
+        m.chamferOffset = std::clamp(m.chamferOffset + 0.05 * direction, curve::kMinChamferOffset, curve::kMaxChamferOffset);
+      });
+      break;
   }
 }
 

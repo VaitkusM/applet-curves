@@ -600,3 +600,143 @@ TEST_CASE("proximity curves: weighting functions, marks, and what they are plott
     CHECK((pSpline.point(t) - spline.point(t)).norm() < 1e-7);
   }
 }
+
+TEST_CASE("chamfered polygon: cubic pieces between the middles of the chamfers, C^1") {
+  for (curve::OffsetRule rule : {curve::OffsetRule::Proportional, curve::OffsetRule::Equal})
+    for (bool flat : {true, false}) {
+      Model model = as(Type::Chamfer);
+      curve::setPoints(model, scattered(7, 5, flat));
+      model.chamferOffset = 0.2;
+      model.offsetRule = rule;
+      const Evaluator evaluator(model);
+      const std::vector<af::Vec3>& V = model.points;
+      const int n = model.n();
+      const std::vector<curve::BezierSegment> pieces = evaluator.bezierSegments();
+      REQUIRE(int(pieces.size()) == n);
+      CHECK(evaluator.pieceDegree() == 3);
+      for (int e = 0; e < n; ++e) {
+        const curve::BezierSegment& piece = pieces[std::size_t(e)];
+        REQUIRE(piece.points.size() == 4);
+        CHECK(piece.from == doctest::Approx(double(e) / n));
+        // The two marked points are on the edge, in order.
+        const af::Vec3 edge = V[std::size_t(e) + 1] - V[std::size_t(e)];
+        const double a = (piece.points[1] - V[std::size_t(e)]).dot(edge) / edge.squaredNorm();
+        const double b = (piece.points[2] - V[std::size_t(e)]).dot(edge) / edge.squaredNorm();
+        CHECK((V[std::size_t(e)] + a * edge - piece.points[1]).norm() < 1e-9);
+        CHECK((V[std::size_t(e)] + b * edge - piece.points[2]).norm() < 1e-9);
+        CHECK(a > 0);
+        CHECK(a < b);
+        CHECK(b < 1);
+        if (rule == curve::OffsetRule::Proportional) {
+          CHECK(a == doctest::Approx(0.2));
+          CHECK(b == doctest::Approx(0.8));
+        }
+        if (e > 0) {
+          const curve::BezierSegment& last = pieces[std::size_t(e) - 1];
+          // The pieces meet in the middle of the chamfer, with one derivative.
+          CHECK((piece.points[0] - 0.5 * (last.points[2] + piece.points[1])).norm() < 1e-9);
+          CHECK(((piece.points[1] - piece.points[0]) - (last.points[3] - last.points[2])).norm() < 1e-9);
+          if (rule == curve::OffsetRule::Equal) {
+            // Both edges lose the same length at the corner.
+            CHECK((piece.points[1] - V[std::size_t(e)]).norm() == doctest::Approx((last.points[2] - V[std::size_t(e)]).norm()));
+          }
+        }
+      }
+      CHECK(evaluator.marks().size() == std::size_t(2 * n + 6));  // every knot of the cubic
+    }
+}
+
+TEST_CASE("chamfered polygon: the curvature is continuous if the offsets are proportional to the edges") {
+  for (double f : {0.05, 0.2, 1.0 / 3, 0.45})
+    for (curve::OffsetRule rule : {curve::OffsetRule::Proportional, curve::OffsetRule::Equal})
+      for (bool flat : {true, false}) {
+        CAPTURE(f);
+        CAPTURE(int(rule));
+        Model model = as(Type::Chamfer);
+        curve::setPoints(model, scattered(9, 11, flat));
+        model.chamferOffset = f;
+        model.offsetRule = rule;
+        const Evaluator evaluator(model);
+        const std::vector<curve::Joint> joints = evaluator.joints();
+        const std::vector<curve::BezierSegment> pieces = evaluator.bezierSegments();
+        const int n = model.n();
+        REQUIRE(int(joints.size()) == n - 1);
+        double worst = 1;
+        for (int e = 1; e < n; ++e) {
+          const curve::Joint& joint = joints[std::size_t(e) - 1];
+          CHECK(joint.t == doctest::Approx(double(e) / n));
+          REQUIRE(joint.before > 0);
+          REQUIRE(joint.after > 0);
+          // The curvatures are those of the curve itself, on either side.
+          const double h = 1e-9;
+          CHECK(evaluator.frame(joint.t - h).curvature == doctest::Approx(joint.before).epsilon(1e-5));
+          CHECK(evaluator.frame(joint.t + h).curvature == doctest::Approx(joint.after).epsilon(1e-5));
+          // Their ratio is that of (what is left of the edge) / (what the
+          // corner cuts off it), of the two edges.
+          const curve::BezierSegment& A = pieces[std::size_t(e) - 1];
+          const curve::BezierSegment& B = pieces[std::size_t(e)];
+          const af::Vec3& corner = model.points[std::size_t(e)];
+          const double mA = (A.points[2] - A.points[1]).norm(), dA = (A.points[2] - corner).norm();
+          const double mB = (B.points[2] - B.points[1]).norm(), dB = (B.points[1] - corner).norm();
+          CHECK(joint.before / joint.after == doctest::Approx((mA / dA) / (mB / dB)).epsilon(1e-9));
+          if (rule == curve::OffsetRule::Equal) CHECK(joint.before / joint.after == doctest::Approx(mA / mB).epsilon(1e-9));
+          worst = std::max({worst, joint.before / joint.after, joint.after / joint.before});
+        }
+        if (rule == curve::OffsetRule::Proportional) CHECK(worst < 1 + 1e-9);
+        else CHECK(worst > 1.5);  // these edges are of quite different lengths
+      }
+  // No joints: a single edge, and the other kinds.
+  Model model = as(Type::Chamfer);
+  curve::setPoints(model, scattered(2));
+  CHECK(Evaluator(model).joints().empty());
+  CHECK(Evaluator(as(Type::BSpline)).joints().empty());
+}
+
+TEST_CASE("chamfered polygon: the offset 1/3 gives the uniform cubic B-spline curve") {
+  // (Away from the ends, where the B-spline curve has no clamped knots.)
+  Model model = as(Type::Chamfer);
+  curve::setPoints(model, scattered(8, 4));
+  model.chamferOffset = 1.0 / 3;
+  const Evaluator evaluator(model);
+  const std::vector<af::Vec3>& V = model.points;
+  const int n = model.n();
+  for (int e = 1; e + 1 < n; ++e)
+    for (double s : {0.0, 0.3, 0.5, 0.9}) {
+      // The piece of the uniform cubic B-spline with the points V_e-1 .. V_e+2.
+      const double b0 = (1 - s) * (1 - s) * (1 - s) / 6, b1 = (3 * s * s * s - 6 * s * s + 4) / 6,
+                   b2 = (-3 * s * s * s + 3 * s * s + 3 * s + 1) / 6, b3 = s * s * s / 6;
+      const af::Vec3 expected = b0 * V[std::size_t(e) - 1] + b1 * V[std::size_t(e)] + b2 * V[std::size_t(e) + 1] + b3 * V[std::size_t(e) + 2];
+      CHECK((evaluator.point((e + s) / n) - expected).norm() < 1e-9);
+    }
+}
+
+TEST_CASE("chamfered polygon: coincident points, the limits of the offset, a point more") {
+  Model model = as(Type::Chamfer);
+  curve::setPoints(model, {{0, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 2, 0}, {1, 2, 0}});
+  for (curve::OffsetRule rule : {curve::OffsetRule::Proportional, curve::OffsetRule::Equal}) {
+    model.offsetRule = rule;
+    const Evaluator evaluator(model);
+    for (double t : kParameters) CHECK(evaluator.point(t).allFinite());
+    for (const curve::Joint& joint : evaluator.joints()) {
+      CHECK(std::isfinite(joint.before));
+      CHECK(std::isfinite(joint.after));
+    }
+    CHECK(std::isfinite(evaluator.frame(0.5).curvature));
+  }
+  model.chamferOffset = 0.5;
+  CHECK_FALSE(curve::check(model).empty());
+  model.chamferOffset = 0;
+  CHECK_FALSE(curve::check(model).empty());
+  model.chamferOffset = std::nan("");
+  CHECK_FALSE(curve::check(model).empty());
+
+  Model more = as(Type::Chamfer);
+  const int n = more.n();
+  const af::Vec3 expected = 0.75 * more.points[2] + 0.25 * more.points[3];
+  CHECK(curve::insertPoint(more, 2.25 / n) == 3);
+  CHECK(more.n() == n + 1);
+  CHECK((more.points[3] - expected).norm() < 1e-9);
+  CHECK(curve::check(more).empty());
+  CHECK(curve::insertPoint(more, 0.0) == -1);
+  CHECK(curve::insertPoint(more, 1.0) == -1);
+}

@@ -17,7 +17,8 @@ constexpr const char* kHelp =
     "\n"
     "Keys\n"
     "  D or +  /  A or -   degree up / down (proximity curves: proximity;\n"
-    "                       interpolating curves: the order k)\n"
+    "                       interpolating curves: the order k; chamfered\n"
+    "                       polygon: the offset)\n"
     "  Right or F  /  Left or B   parameter t up / down\n"
     "  G  grid     P  picture of the curve     S  picture of the functions\n"
     "\n"
@@ -27,7 +28,10 @@ constexpr const char* kHelp =
     "strip under the blending functions. P-B\xC3\xA9zier and P-B-spline curves lie "
     "between their control polygon (proximity 0) and the B\xC3\xA9zier or B-spline "
     "curve (proximity 1); the strip shows their footpoints. Interpolating "
-    "splines and Catmull-Rom splines pass through their points.\n"
+    "splines and Catmull-Rom splines pass through their points. A chamfered "
+    "polygon has a cubic piece per edge between its cut corners: the pieces "
+    "share a derivative where they meet, and with offsets proportional to the "
+    "edges also the curvature (see the curvature fence).\n"
     "\n"
     "Files\n"
     "  \"Save curve\" writes a text file that File > Open (or a drop onto the "
@@ -44,6 +48,7 @@ constexpr const char* kHelp =
 constexpr const char* kPolicyLabels[] = {"Natural (at the points)", "Averaged (de Boor)", "Not-a-knot", "Uniform"};
 constexpr const char* kParameterizationLabels[] = {"Uniform", "Chordal", "Centripetal"};
 constexpr const char* kEndLabels[] = {"Shifted (first / last k+2 points)", "Reflected points"};
+constexpr const char* kOffsetLabels[] = {"Proportional", "Equal"};
 
 // The colour of the i-th blending function: around the colour wheel in
 // steps of a fifth, as in the reference (hsl(0.2 i, 100 %, 43 %)).
@@ -255,6 +260,36 @@ void Curves::typeControls() {
     ImGui::SetItemTooltip("Near an end there are no points on one side for the polynomials the curve is\n"
                           "blended from: they use the first (last) k+2 points instead, or points\n"
                           "continued past the end by reflection in the end point.");
+  }
+  if (model_.type == curve::Type::Chamfer) {
+    double f = model_.chamferOffset;
+    if (sliderDouble("Offset (f)", f, curve::kMinChamferOffset, curve::kMaxChamferOffset))
+      tryChange([&](curve::Model& m) { m.chamferOffset = std::clamp(f, curve::kMinChamferOffset, curve::kMaxChamferOffset); });
+    ImGui::SetItemTooltip("How much of its two edges a corner cuts off. Every edge gets one cubic piece,\n"
+                          "from the middle of one cut to the middle of the next\n"
+                          "(1/3, proportional: the uniform cubic B-spline curve; keys: D / A)");
+    int rule = int(model_.offsetRule);
+    if (combo("Offsets", rule, kOffsetLabels)) tryChange([&](curve::Model& m) { m.offsetRule = curve::OffsetRule(rule); });
+    ImGui::SetItemTooltip("Proportional (to the edge): a corner cuts the part f off each of its edges.\n"
+                          "Equal (at a corner): it cuts the same length off both, f times the shorter one.\n"
+                          "The pieces share their first derivative either way. With proportional offsets\n"
+                          "they share their curvature too; with equal ones the curvatures on the two sides\n"
+                          "of a corner are in the ratio of what is left of its two edges.");
+    if (evaluator_) {
+      // The largest ratio of the curvatures on the two sides of a joint.
+      double worst = 1;
+      bool any = false;
+      for (const curve::Joint& joint : evaluator_->joints()) {
+        if (!(joint.before > 0 && joint.after > 0)) continue;
+        worst = std::max({worst, joint.before / joint.after, joint.after / joint.before});
+        any = true;
+      }
+      ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+      if (!any) ImGui::TextWrapped("No joints with curvature.");
+      else if (worst < 1 + 1e-9) ImGui::TextWrapped("Curvature at the joints: continuous.");
+      else ImGui::TextWrapped("Curvature at the joints: jumps by a factor of up to %.3g.", worst);
+      ImGui::PopStyleColor();
+    }
   }
   if (curve::isInterpolating(model_.type)) {
     int how = int(model_.parameterization);
@@ -481,6 +516,7 @@ void Curves::advancedSection() {
   ImGui::EndDisabled();
   ImGui::SetItemTooltip("At the parameter t: a knot (B-spline, NURBS: the curve stays as it is),\n"
                         "a footpoint with a control point (proximity curves),\n"
+                        "a point on an edge of the polygon (chamfered polygon),\n"
                         "or a point of the curve (interpolating curves).\n"
                         "A B\xC3\xA9zier curve gets more points by a higher degree.");
 }

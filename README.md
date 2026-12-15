@@ -1,7 +1,7 @@
 # applet-curves
 
 Free-form curves in the browser: Bézier, B-spline, NURBS, proximity and
-interpolating curves, with their blending functions, knots and curvature.
+interpolating curves and chamfered polygons, with their blending functions, knots and curvature.
 Drag the control points and watch what happens.
 
 **Open it:** <https://vaitkusm.github.io/applet-curves/>
@@ -9,8 +9,8 @@ Drag the control points and watch what happens.
 It follows the *Curves* applet of István Kovács (Budapest University of
 Technology and Economics), <https://math.bme.hu/~kovacsi/cagd-applets/> — its
 curve kinds with the same formulas, its displays, controls, keys and file
-format — and adds rational curves, interpolating splines, knots that are not
-clamped and Bézier segments. It is built on
+format — and adds rational curves, interpolating splines, chamfered polygons,
+knots that are not clamped and Bézier segments. It is built on
 [applet-framework](https://github.com/VaitkusM/applet-framework), of which it
 is the 2D example.
 
@@ -26,6 +26,7 @@ is the 2D example.
 | NURBS | B-spline with a weight per point | as B-spline, and the weights |
 | Interpolating spline | through the points: degree 2*k* − 1, 2*k* − 2 continuous derivatives (*k* = 2: the cubic spline) | *Order (k)*, *Knots*, *Parameters* |
 | Catmull-Rom | through the points: pieces of degree 2*k* + 1, *k* continuous derivatives (*k* = 1: the classic cubic) | *Order (k)*, *Ends*, *Parameters* |
+| Chamfered polygon | a cubic piece per edge of the polygon, between its cut corners; one continuous derivative by construction | *Offset (f)*, *Offsets* |
 
 - **Proximity curves** (Kovács & Várady: *P-curves and surfaces*, CAD 2017;
   *P-Bézier and P-Bspline curves*, CAGD 2018) are evaluated exactly as in the
@@ -50,6 +51,37 @@ is the 2D example.
   end the polynomials use the first (last) *k* + 2 points, or points
   continued by reflection in the end point.
 
+- **Chamfered polygons** are the curve version of the construction of Salvi,
+  Szörfi, Vaitkus & Várady (*Topology-preserving polyhedral design using
+  ribbon-based multi-sided patches*, CAD 2026; see
+  [applet-polyhedral](https://github.com/VaitkusM/applet-polyhedral)): the
+  edges stand for its faces and the corners for its edges. On every edge two
+  points are marked, one near each end. A corner is cut by the line between
+  the two marked points next to it, its *chamfer*; the curve passes through
+  the middle of the chamfer, along it. The piece of an edge is the cubic
+  Bézier curve with the points *middle of the chamfer, marked point, marked
+  point, middle of the chamfer* (*Bézier segments* shows them). Two pieces
+  share their first derivative where they meet — three times half the
+  chamfer — and that is all the construction provides. The curvature there
+  depends on the *Offsets*:
+  - *Proportional* (to the edge): a corner cuts the part *f* off each of its
+    edges. The curvature is then **continuous**, for every polygon and every
+    *f* (and *f* = 1/3 gives the uniform cubic B-spline curve of the polygon).
+  - *Equal* (at a corner): it cuts the same length off both, *f* times the
+    shorter one. The curvatures on the two sides of the corner are then in
+    the ratio of what is left of its two edges between their marked points.
+
+  Why: the end curvature of a cubic Bézier curve follows from its first three
+  points, here κ = (2/3) · *m* · sin α / (*c*/2)², with *m* what is left of
+  the edge, *c* the length of the chamfer and α its angle with the edge. The
+  corner and its chamfer are a triangle, whose height over the chamfer is
+  *d* · sin α for either edge, *d* being what is cut off it. So the
+  curvatures on the two sides are in the ratio of *m*/*d* of the two edges,
+  which is (1 − 2*f*)/*f* for both if the offsets are proportional. Turn on
+  the *Curvature fence* and switch the *Offsets*: the fence has steps at the
+  joints, or none. The sidebar says by what factor the curvature jumps at
+  most; `curve.info` gives both curvatures of every joint (`joints`).
+
 ## What it shows
 
 - **Blending functions and knots**: one function per point, in its colour;
@@ -62,8 +94,8 @@ is the 2D example.
   the osculating circle at *t*; the Bézier segments of a spline with their
   control polygons, in two colours by turns; *3D*; *Insert control point* at
   *t* — a knot (B-spline, NURBS: the curve stays as it is), a footpoint with
-  a control point (proximity curves) or a point of the curve (interpolating
-  curves). The function of a point just added is drawn in black.
+  a control point (proximity curves), a point on an edge (chamfered polygon)
+  or a point of the curve (interpolating curves). The function of a point just added is drawn in black.
 - **Options**: sizes and colours, the resolution of the curve and the fence,
   the grid, *Reset view*, *Save curve*, pictures of the curve and of the
   functions.
@@ -72,7 +104,7 @@ is the 2D example.
 
 | Key | Action |
 |---|---|
-| `D` or `+`, `A` or `-` | degree up / down (proximity curves: the proximity by 0.05; interpolating curves: the order *k*) |
+| `D` or `+`, `A` or `-` | degree up / down (proximity curves: the proximity by 0.05; interpolating curves: the order *k*; chamfered polygon: the offset by 0.05) |
 | `→` or `F`, `←` or `B` | the parameter *t* up / down by 0.01 |
 | `G` | grid on / off |
 | `P`, `S` | save a picture of the curve, of the blending functions |
@@ -89,7 +121,7 @@ reference applet — its files are read — with a few more keywords:
 
 ```
 TYPE B-spline          Bézier | B-spline | P-Bezier | P-Bspline | Rational-Bezier |
-                       NURBS | Interpolating-spline | Catmull-Rom
+                       NURBS | Interpolating-spline | Catmull-Rom | Chamfer
 P 3                    degree of a B-spline kind
 CLAMPED 1              B-spline, NURBS: clamped knots or not
 KNOT 0                 one knot per line (P-Bezier: one footpoint per line)
@@ -98,6 +130,8 @@ K 2                    order k of an interpolating or Catmull-Rom spline
 PARAM chordal          uniform | chordal | centripetal
 KNOTS natural          natural | averaging | not-a-knot | uniform
 ENDS shifted           shifted | reflected
+OFFSET 0.3             Chamfer: the offset f, from 0.01 to 0.49
+OFFSETS proportional   Chamfer: proportional | equal
 CP -400 0 0 [w]        one point per line, with its weight if it has one
 ```
 

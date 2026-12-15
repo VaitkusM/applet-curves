@@ -15,10 +15,11 @@ namespace {
 
 constexpr std::array<const char*, kTypes> kTypeNames{
     "B\xC3\xA9zier", "B-spline", "P-Bezier", "P-Bspline", "Rational-Bezier", "NURBS", "Interpolating-spline",
-    "Catmull-Rom"};
+    "Catmull-Rom", "Chamfer"};
 constexpr std::array<const char*, 3> kParameterizations{"uniform", "chordal", "centripetal"};
 constexpr std::array<const char*, 4> kPolicies{"natural", "averaging", "not-a-knot", "uniform"};
 constexpr std::array<const char*, 2> kEndRules{"shifted", "reflected"};
+constexpr std::array<const char*, 2> kOffsetRules{"proportional", "equal"};
 
 // A number as short as it can be written and still read back exactly.
 std::string number(double value) {
@@ -103,6 +104,10 @@ std::string write(const Model& model) {
       out += std::string("PARAM ") + kParameterizations[std::size_t(model.parameterization)] + "\n";
       out += std::string("ENDS ") + kEndRules[std::size_t(model.endRule)] + "\n";
       break;
+    case Type::Chamfer:
+      out += "OFFSET " + number(model.chamferOffset) + "\n";
+      out += std::string("OFFSETS ") + kOffsetRules[std::size_t(model.offsetRule)] + "\n";
+      break;
     case Type::Bezier:
     case Type::RationalBezier:
       break;
@@ -174,6 +179,12 @@ Model read(std::string_view text) {
     } else if (key == "ENDS") {
       need(1);
       model.endRule = EndRule(nameIndex(kEndRules, token[1], number, "rule for the ends"));
+    } else if (key == "OFFSET") {
+      need(1);
+      model.chamferOffset = toNumber(token[1], number);
+    } else if (key == "OFFSETS") {
+      need(1);
+      model.offsetRule = OffsetRule(nameIndex(kOffsetRules, token[1], number, "rule for the offsets"));
     } else if (key == "CP") {
       need(3);
       points.emplace_back(toNumber(token[1], number), toNumber(token[2], number), toNumber(token[3], number));
@@ -220,6 +231,7 @@ Model read(std::string_view text) {
     case Type::CatmullRom:
       if (k) model.catmullRomOrder = *k;
       break;
+    case Type::Chamfer:
     case Type::Bezier:
     case Type::RationalBezier:
       break;

@@ -1,6 +1,6 @@
 // The curve the applet shows, and what can be done to it.
 //
-// One Model describes a curve of any of the eight kinds.  It is plain data:
+// One Model describes a curve of any of the nine kinds.  It is plain data:
 // the points the user drags, and the numbers each kind needs.  The functions
 // below change it the way the interface does — they keep it consistent, so
 // that every Model they produce can be evaluated (curve/evaluator.hh).
@@ -32,8 +32,9 @@ enum class Type {
   Nurbs,           ///< B-spline with `weights`
   Interpolating,   ///< spline of degree 2k - 1 through the points, C^(2k-2)
   CatmullRom,      ///< Catmull-Rom spline of degree 2k + 1 through the points, C^k
+  Chamfer,         ///< C^1 cubic pieces, one per edge of the polygon, between its cut corners
 };
-inline constexpr int kTypes = 8;
+inline constexpr int kTypes = 9;
 
 /// How the points of an interpolating curve get their parameters.
 enum class Parameterization {
@@ -56,11 +57,22 @@ enum class EndRule {
   Reflected,  ///< the points are continued past the end by reflection in the end point
 };
 
+/// How much of its two edges a corner of a chamfered polygon cuts off
+/// (Type::Chamfer).  The points are V_0 .. V_n, edge e runs from V_e to
+/// V_e+1, and f is Model::chamferOffset.
+enum class OffsetRule {
+  Proportional,  ///< the part f of each edge
+  Equal,         ///< the same length of both: f times the shorter of the two edges
+};
+
 inline constexpr int kMaxDegree = 10;        ///< of B-spline kinds
 inline constexpr int kMaxBezierDegree = 20;  ///< of Bezier kinds: at most this + 1 points
 inline constexpr int kMaxPoints = 200;       ///< of any curve
 inline constexpr int kMaxSplineOrder = 4;    ///< k of Type::Interpolating: up to degree 7
 inline constexpr int kMaxCatmullRomOrder = 3;  ///< k of Type::CatmullRom: up to degree 7
+/// The offset f of Type::Chamfer stays within these: the two cuts of an edge
+/// (at most 2f of it together) leave a part of it between them.
+inline constexpr double kMinChamferOffset = 0.01, kMaxChamferOffset = 0.49;
 /// Knots and footpoints that can be moved stay this far from their
 /// neighbours, so that none of the formulas divides by zero.
 inline constexpr double kMinSpacing = 1e-6;
@@ -104,6 +116,21 @@ struct Model {
   EndRule endRule = EndRule::Shifted;
   /// Interpolating, CatmullRom.
   Parameterization parameterization = Parameterization::Centripetal;
+
+  /// Chamfer: the offset f and what it is a part of.  On every edge two
+  /// points are marked, one near each end; a corner is cut by the line
+  /// between the marked points next to it (its chamfer), and the curve
+  /// passes through the middle of that line, along it.  The piece of an edge
+  /// is the cubic Bezier curve with the points: middle of the chamfer,
+  /// marked point, marked point, middle of the chamfer.  (At the two ends of
+  /// the polygon there is nothing to cut: the curve starts and ends there,
+  /// and the marked point is at the part f of the edge.)  The pieces join
+  /// with a common first derivative, whatever the offsets.  With
+  /// Proportional offsets the curvature is continuous as well — see
+  /// Evaluator::joints() — and f = 1/3 gives the pieces of the uniform cubic
+  /// B-spline curve of the polygon.
+  double chamferOffset = 0.3;
+  OffsetRule offsetRule = OffsetRule::Proportional;
 
   int n() const { return int(points.size()) - 1; }
 };
@@ -165,6 +192,8 @@ bool reduceDegree(Model& model);
 ///  - PBezier, PBSpline: a footpoint at t, with a control point between its
 ///    neighbours in the same ratio (the curve changes), unless t is a
 ///    footpoint already;
+///  - Chamfer: a point of the polygon, on the edge whose piece t is in and
+///    as far along it as t is along the piece (the curve changes);
 ///  - Interpolating, CatmullRom: the point `at` — the point of the curve at
 ///    t — after the last point whose parameter is below t; `parameters` are
 ///    the parameters of the points (Evaluator::parameters());
