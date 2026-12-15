@@ -38,6 +38,14 @@ struct BezierSegment {
   std::vector<double> weights;    ///< of a rational piece; else empty
 };
 
+/// A place where two pieces of a chamfered polygon meet (Type::Chamfer), and
+/// the curvature of the curve on either side of it.
+struct Joint {
+  double t = 0;       ///< where, in [0, 1]
+  double before = 0;  ///< the curvature at the end of the piece that arrives (>= 0)
+  double after = 0;   ///< ... and at the start of the piece that leaves
+};
+
 /// A Model made ready to be evaluated.  It keeps a copy of what it needs:
 /// the model may change or go away afterwards.
 class Evaluator {
@@ -95,9 +103,28 @@ public:
 
   /// The B-spline curve this curve is, if it is one: Bezier, BSpline,
   /// RationalBezier, Nurbs, and Interpolating (whose control points are
-  /// computed from the points).  Its parameter runs over its own domain;
+  /// computed from the points), and Chamfer (a cubic with double knots).  Its parameter runs over its own domain;
   /// t in [0, 1] maps onto that linearly.
   const std::optional<af::NurbsCurve>& spline() const { return spline_; }
+
+  /// Chamfer: the joints of the pieces, one per inner point of the polygon,
+  /// in order; empty for the other kinds.  The curvatures are computed from
+  /// the Bezier points of the two pieces, not by evaluating the curve.
+  ///
+  /// Why they can be equal.  Let the two edges at a corner be A and B, d_A
+  /// and d_B what the corner cuts off them, m_A and m_B what is left of
+  /// them between their marked points, c the length of the chamfer, and
+  /// alpha_A, alpha_B its angles with the edges.  The end curvature of a
+  /// cubic Bezier curve follows from its first three points:
+  ///     kappa_A = (2/3) m_A sin(alpha_A) / (c/2)^2.
+  /// In the triangle of the corner and its chamfer, d_A sin(alpha_A) =
+  /// d_B sin(alpha_B): both are its height over the chamfer.  So
+  ///     kappa_A / kappa_B = (m_A / d_A) / (m_B / d_B),
+  /// which is 1 for every polygon if all the cuts are the same part of
+  /// their edges (m / d = (1 - 2f) / f; OffsetRule::Proportional), and
+  /// m_A / m_B if the two cuts of a corner are equally long
+  /// (OffsetRule::Equal).
+  std::vector<Joint> joints() const;
 
   /// The pieces of the curve in Bezier form, in order.  Empty for the
   /// proximity kinds, which are not piecewise polynomial.
@@ -111,6 +138,7 @@ public:
 private:
   void prepareInterpolating();
   void prepareCatmullRom();
+  void prepareChamfer();
   std::vector<double> catmullRomBasis(double t) const;
   std::vector<double> splineBasis(double u) const;  // of spline_, at its own parameter
 
@@ -119,7 +147,7 @@ private:
   int pieceDegree_ = 0;
   std::vector<double> parameters_;
   std::optional<af::NurbsCurve> spline_;
-  // Interpolating: the control points of spline_ are cardinal_ * points.
+  // Interpolating, Chamfer: the control points of spline_ are cardinal_ * points.
   Eigen::MatrixXd cardinal_;
   // CatmullRom: k as used, and the parameters continued past both ends.
   int order_ = 0;

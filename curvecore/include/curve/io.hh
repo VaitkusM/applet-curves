@@ -5,7 +5,7 @@
 //
 //   TYPE <kind>      Bézier | B-spline | P-Bezier | P-Bspline (the reference's
 //                    names), Rational-Bezier | NURBS | Interpolating-spline |
-//                    Catmull-Rom.  "Bezier" is read as "Bézier".
+//                    Catmull-Rom | Chamfer.  "Bezier" is read as "Bézier".
 //   P <p>            the degree of a B-spline kind
 //   D <d>            the proximity
 //   PD <m>           P kinds: the degree of the basis they start from (baseCount - 1)
@@ -16,6 +16,8 @@
 //   PARAM <how>      uniform | chordal | centripetal
 //   KNOTS <policy>   natural | averaging | not-a-knot | uniform
 //   ENDS <rule>      shifted | reflected
+//   OFFSET <f>       Chamfer: the offset
+//   OFFSETS <rule>   Chamfer: proportional | equal
 //   CP <x> <y> <z> [<w>]   one point per line, with its weight if it has one
 //
 // Lines with other keywords, and empty ones, are ignored.

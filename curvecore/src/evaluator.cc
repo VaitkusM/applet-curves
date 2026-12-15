@@ -120,6 +120,9 @@ Evaluator::Evaluator(const Model& model) : model_(model) {
     case Type::CatmullRom:
       prepareCatmullRom();
       break;
+    case Type::Chamfer:
+      prepareChamfer();
+      break;
   }
 }
 
@@ -217,6 +220,70 @@ void Evaluator::prepareCatmullRom() {
   }
 }
 
+void Evaluator::prepareChamfer() {
+  const int n = model_.n();  // the number of edges, and of pieces
+  const double f = model_.chamferOffset;
+  const std::vector<af::Vec3>& V = model_.points;
+  std::vector<double> length(static_cast<std::size_t>(n));
+  for (int e = 0; e < n; ++e) length[std::size_t(e)] = (V[std::size_t(e) + 1] - V[std::size_t(e)]).norm();
+  // The part of edge `edge` that the corner at point `corner` (one of its
+  // two ends) cuts off.  Never more than f: an edge keeps 1 - 2f at least.
+  const auto cut = [&](int corner, int edge) {
+    if (model_.offsetRule == OffsetRule::Proportional || corner == 0 || corner == n) return f;
+    const double own = length[std::size_t(edge)];
+    const double shorter = std::min(length[std::size_t(corner) - 1], length[std::size_t(corner)]);
+    return own > 0 ? f * shorter / own : f;
+  };
+  // A cubic B-spline curve with double knots at e / n is C^1 there and no
+  // more; its control points are the first point, the two marked points of
+  // every edge in turn, and the last point.  The knots being equally spaced,
+  // the pieces meet in the middle between the two marked points at a corner:
+  // in the middle of the chamfer.
+  af::NurbsCurve curve;
+  curve.basis.degree = 3;
+  std::vector<double> interior;
+  for (int e = 1; e < n; ++e) interior.insert(interior.end(), 2, double(e) / n);
+  curve.basis.knots = clampedKnots(3, interior);
+  const int count = 2 * n + 2;
+  cardinal_ = Eigen::MatrixXd::Zero(count, n + 1);
+  cardinal_(0, 0) = 1;
+  cardinal_(count - 1, n) = 1;
+  for (int e = 0; e < n; ++e) {
+    const double atStart = cut(e, e), atEnd = cut(e + 1, e);
+    cardinal_(2 * e + 1, e) = 1 - atStart;
+    cardinal_(2 * e + 1, e + 1) = atStart;
+    cardinal_(2 * e + 2, e) = atEnd;
+    cardinal_(2 * e + 2, e + 1) = 1 - atEnd;
+  }
+  curve.points.assign(std::size_t(count), af::Vec3::Zero());
+  for (int j = 0; j < count; ++j)
+    for (int i = 0; i <= n; ++i)
+      if (cardinal_(j, i) != 0) curve.points[std::size_t(j)] += cardinal_(j, i) * V[std::size_t(i)];
+  spline_ = std::move(curve);
+  pieceDegree_ = 3;
+}
+
+std::vector<Joint> Evaluator::joints() const {
+  std::vector<Joint> joints;
+  if (model_.type != Type::Chamfer) return joints;
+  const std::vector<af::Vec3>& P = spline_->points;  // V_0, a_0, b_0, a_1, b_1, ..., V_n
+  // The curvature of a cubic Bezier curve at its first point b0:
+  // (2/3) |(b1 - b0) x (b2 - b1)| / |b1 - b0|^3.
+  const auto curvature = [](const af::Vec3& b0, const af::Vec3& b1, const af::Vec3& b2) {
+    const af::Vec3 first = b1 - b0;
+    const double size = first.norm();
+    const double value = 2.0 / 3.0 * first.cross(b2 - b1).norm() / (size * size * size);
+    return std::isfinite(value) ? value : 0.0;
+  };
+  const int n = model_.n();
+  for (int e = 1; e < n; ++e) {
+    const std::size_t b = 2 * std::size_t(e);  // the marked point before the corner; the one after it is next
+    const af::Vec3 middle = 0.5 * (P[b] + P[b + 1]);
+    joints.push_back({double(e) / n, curvature(middle, P[b], P[b - 1]), curvature(middle, P[b + 1], P[b + 2])});
+  }
+  return joints;
+}
+
 std::vector<double> Evaluator::catmullRomBasis(double t) const {
   const int n = model_.n(), k = order_;
   std::vector<double> basis(std::size_t(n) + 1, 0.0);
@@ -283,7 +350,8 @@ std::vector<double> Evaluator::basis(double t) const {
       return proximityBSpline(t, model_.footpoints, model_.proximity, model_.degree, model_.knots, model_.baseCount).basis;
     case Type::CatmullRom:
       return catmullRomBasis(t);
-    case Type::Interpolating: {
+    case Type::Interpolating:
+    case Type::Chamfer: {
       const std::vector<double> N = splineBasis(t);
       std::vector<double> basis(model_.points.size(), 0.0);
       for (std::size_t j = 0; j < N.size(); ++j)
@@ -400,7 +468,8 @@ std::vector<double> Evaluator::marks() const {
       break;
     case Type::BSpline:
     case Type::Nurbs:
-    case Type::Interpolating: {
+    case Type::Interpolating:
+    case Type::Chamfer: {
       // The knots within the domain, as parameters t.
       const af::BSplineBasis& basis = spline_->basis;
       const double lo = basis.lo(), span = basis.hi() - lo;

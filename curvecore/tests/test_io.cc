@@ -13,6 +13,8 @@ TEST_CASE("every kind is read back as it was written") {
     model.parameterization = curve::Parameterization::Chordal;
     model.knotPolicy = curve::KnotPolicy::NotAKnot;
     model.endRule = curve::EndRule::Reflected;
+    model.chamferOffset = 0.1875;
+    model.offsetRule = curve::OffsetRule::Equal;
     model.points[2] = af::Vec3(0.1, -1.0 / 3, 1e-7);
     if (curve::isRational(type)) model.weights = {1, 2, 0.5, 3, 1, 0.25, 1};
     if (type == Type::BSpline || type == Type::Nurbs) curve::moveKnot(model, 5, 0.6);
@@ -45,6 +47,10 @@ TEST_CASE("every kind is read back as it was written") {
       CHECK(back.catmullRomOrder == 2);
       CHECK(back.endRule == model.endRule);
       CHECK(back.parameterization == model.parameterization);
+    }
+    if (type == Type::Chamfer) {
+      CHECK(back.chamferOffset == model.chamferOffset);
+      CHECK(back.offsetRule == model.offsetRule);
     }
     CHECK(curve::write(back) == text);
     const Evaluator a(model), b(back);
@@ -118,6 +124,8 @@ TEST_CASE("what is not a curve is refused, with a reason") {
   fails("TYPE P-Bezier\nD 0.5\nKNOT 0\nKNOT 0.5\nCP 0 0 0\nCP 1 1 0\n", "footpoints");
   fails("TYPE NURBS\nP 1\nCP 0 0 0 1\nCP 1 1 0 -2\n", "weights");
   fails("TYPE Catmull-Rom\nK 9\nCP 0 0 0\nCP 1 1 0\n", "order");
+  fails("TYPE Chamfer\nOFFSET 0.5\nCP 0 0 0\nCP 1 1 0\n", "offset");
+  fails("TYPE Chamfer\nOFFSETS some\nCP 0 0 0\nCP 1 1 0\n", "some");
   fails("TYPE Catmull-Rom\nPARAM zigzag\nCP 0 0 0\nCP 1 1 0\n", "zigzag");
   fails("TYPE B\xC3\xA9zier\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\nCP 1 1 0\n"
         "CP 2 2 0\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\nCP 1 1 0\nCP 2 2 0\nCP 0 0 0\n", "degree");

@@ -165,6 +165,8 @@ std::string check(const Model& model) {
     return "the order k of an interpolating spline must be between 1 and 4";
   if (model.type == Type::CatmullRom && (model.catmullRomOrder < 0 || model.catmullRomOrder > kMaxCatmullRomOrder))
     return "the order k of a Catmull-Rom spline must be between 0 and 3";
+  if (model.type == Type::Chamfer && !(model.chamferOffset >= kMinChamferOffset && model.chamferOffset <= kMaxChamferOffset))
+    return "the offset of a chamfered polygon must be between 0.01 and 0.49";
   return "";
 }
 
@@ -305,6 +307,17 @@ int insertPoint(Model& model, double t, const af::Vec3& at, const std::vector<do
       model.points.insert(model.points.begin() + std::ptrdiff_t(i) + 1, point);
       model.weights.insert(model.weights.begin() + std::ptrdiff_t(i) + 1, weight);
       return int(i) + 1;
+    }
+    case Type::Chamfer: {
+      // Piece e covers t in [e / n, (e + 1) / n].
+      const int e = std::min(int(t * n), n - 1);
+      const double along = t * n - e;
+      if (!(along > 0 && along < 1)) return -1;  // a point of the polygon already
+      const std::size_t i = std::size_t(e) + 1;
+      const af::Vec3 point = (1 - along) * model.points[i - 1] + along * model.points[i];
+      model.points.insert(model.points.begin() + std::ptrdiff_t(i), point);
+      model.weights.insert(model.weights.begin() + std::ptrdiff_t(i), 1.0);
+      return int(i);
     }
     case Type::Interpolating:
     case Type::CatmullRom: {

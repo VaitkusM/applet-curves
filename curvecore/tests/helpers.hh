@@ -20,7 +20,8 @@ using curve::Model;
 using curve::Type;
 
 inline const std::vector<Type> kAllTypes{Type::Bezier,         Type::BSpline, Type::PBezier,       Type::PBSpline,
-                                         Type::RationalBezier, Type::Nurbs,   Type::Interpolating, Type::CatmullRom};
+                                         Type::RationalBezier, Type::Nurbs,   Type::Interpolating, Type::CatmullRom,
+                                         Type::Chamfer};
 
 inline double sum(const std::vector<double>& values) { return std::accumulate(values.begin(), values.end(), 0.0); }
 
