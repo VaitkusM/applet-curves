@@ -129,7 +129,7 @@ struct Model {
   /// Proportional offsets the curvature is continuous as well — see
   /// Evaluator::joints() — and f = 1/3 gives the pieces of the uniform cubic
   /// B-spline curve of the polygon.
-  double chamferOffset = 0.3;
+  double chamferOffset = 1.0 / 3;  // proportional offsets: the uniform cubic B-spline curve
   OffsetRule offsetRule = OffsetRule::Proportional;
 
   int n() const { return int(points.size()) - 1; }
