@@ -124,12 +124,18 @@ void Curves::menuBar() {
     // The files opened lately, here and in earlier sessions (af/recent.hh).
     if (ImGui::BeginMenu("Recent", !recent_.entries().empty())) {
       std::optional<af::RecentFiles::Entry> chosen;  // opened after the loop: opening reorders the list
+      std::optional<std::size_t> removed;            // likewise
       for (std::size_t i = 0; i < recent_.entries().size(); ++i) {
         const af::RecentFiles::Entry& entry = recent_.entries()[i];
         ImGui::PushID(int(i));
+        // (A button does not close the menu: several can be removed in a row.)
+        if (ImGui::SmallButton("x")) removed = i;
+        ImGui::SetItemTooltip("Remove from this list");
+        ImGui::SameLine();
         if (ImGui::MenuItem(entry.name.c_str(), entry.sample ? "sample" : nullptr)) chosen = entry;
         ImGui::PopID();
       }
+      if (removed) recent_.remove(*removed);
       ImGui::Separator();
       if (ImGui::MenuItem("Clear this list")) recent_.clear();
       ImGui::SetItemTooltip("The list, with the files in it, is kept on this computer between sessions:\n"

@@ -535,9 +535,10 @@ Example: {"reset": true})",
       });
 
   af::commands().add(
-      "curve.recent", R"(Get the recent files (File > Recent). Optionally open one, or empty the list.
+      "curve.recent", R"(Get the recent files (File > Recent; twenty at most). Optionally open one, take one off the list, or empty the list.
 Arguments:
   open: integer, optional - open that file of the list again, counted from 0
+  remove: integer, optional - take that file off the list, counted from 0
   clear: true or false, optional - empty the list
 Returns:
   files: a list, most recent first, with for each file its name, sample (true for a bundled sample) and bytes (its size)
@@ -554,6 +555,10 @@ Example: {"open": 0})",
           } else {
             load(af::File{entry.name, entry.data});
           }
+        } else if (args.contains("remove")) {
+          const int index = integer(args["remove"], "remove");
+          if (index < 0 || std::size_t(index) >= recent_.entries().size()) throw af::Error("there is no such recent file");
+          recent_.remove(std::size_t(index));
         } else if (args.value("clear", false)) {
           recent_.clear();
         }

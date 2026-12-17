@@ -116,7 +116,8 @@ button) to pan; the wheel zooms at the pointer.
 ## Files
 
 *Save curve* writes `curve.txt`, which *File > Open*, a drop onto the page,
-`?file=URL` and *File > Recent* read again. The format is that of the
+`?file=URL` and *File > Recent* (the last twenty files; the *x* before one
+takes it off the list) read again. The format is that of the
 reference applet — its files are read — with a few more keywords:
 
 ```
